@@ -1,6 +1,7 @@
 import subprocess
 import glob
-
+import sys
+import re
 #release_filepaths = glob.glob("/etc/*release*")
 #for file in release_filepaths:
 #    with open(file) as f:
@@ -30,8 +31,90 @@ def print_time():
         text=True,
         check=True
     )
-    print("today is: "+str(day.stdout).strip()+",", str(date.stdout).strip(), sep=" ")
+
+    time=subprocess.run(
+        ["date", "+%r"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+
+    timezone=subprocess.run(
+        ["date", "+%:z"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+
+    print(str(day.stdout).strip()+ ",", str(date.stdout).strip(), str(time.stdout).strip(), "TimeZone:", str(timezone.stdout).strip(), sep=" ")
+    
 
 
-get_hostname()
-print_time()
+def print_uptime():
+    uptime=subprocess.run(
+        ["uptime", "-p"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+
+    system_load=subprocess.run(
+        ["uptime"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    system_load_processed=system_load.stdout.strip().split()
+    print("Load Average: " + "1 min: " + system_load_processed[7], "5 min: " + system_load_processed[8], "15 min: " + (system_load_processed[9]), sep=" ")
+
+def print_version():
+    print(sys.version)
+
+
+def check_disk():
+    df_out=subprocess.run(
+        ["df", "-h"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    disks=df_out.stdout.strip().splitlines()
+    NR=(len(disks))
+    for line in range(1,NR):
+        percentage=""
+        for char in disks[line].split()[4]:
+            if char.isdigit():
+                percentage+=char
+        #print (int(percentage))
+        if int(percentage) >= 80:
+            print("Low disk on: " + disks[line].split()[0], disks[line].split()[2] + " of " + disks[line].split()[1] + " used", sep=" | ")
+
+def memory_top():
+    get_high_memory_processes=subprocess.run(
+        ["ps","-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    high_mem_processes=get_high_memory_processes.stdout.splitlines()
+    to_mb=get_high_memory_processes.stdout.splitlines()
+    for li in range (0, 5):
+        for col in range (0,5):
+            if col==3:
+                if li>0:
+                    print(int(int(to_mb[li].split()[col])*0.001024), end=" ")
+                    continue                
+            print(to_mb[li].split()[col], end=" ")
+        print ()
+            
+#        print(int(int(to_mb[i].split()[3])*0.001024))
+
+    #for process in range(3):
+    #    print(str(high_mem_processes[process].split()[3]))
+    #    print(to_mb[process])    
+#et_hostname()
+#print_time()
+#print_uptime()
+#print_version()
+#check_disk()
+memory_top()

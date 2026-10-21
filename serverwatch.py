@@ -85,36 +85,52 @@ def check_disk():
         for char in disks[line].split()[4]:
             if char.isdigit():
                 percentage+=char
-        #print (int(percentage))
         if int(percentage) >= 80:
             print("Low disk on: " + disks[line].split()[0], disks[line].split()[2] + " of " + disks[line].split()[1] + " used", sep=" | ")
 
-def memory_top():
-    get_high_memory_processes=subprocess.run(
-        ["ps","-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
+# def memory_top():
+#     get_high_memory_processes=subprocess.run(
+#         ["ps","-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
+#         capture_output=True,
+#         text=True,
+#         check=True
+#     )
+#     high_mem_processes=get_high_memory_processes.stdout.splitlines()
+#     to_mb=get_high_memory_processes.stdout.splitlines()
+#     for li in range (0, 5):
+#         for col in range (0,5):
+#             if col==3:
+#                 if li>0:
+#                     cell_text = (str(int(int(to_mb[li].split()[col])*0.001024)) + "MB")
+#                     print(f"{cell_text:<7}", end="")
+#                     continue                
+#             #print(to_mb[li].split()[col], end=" ")
+#             cell_text=to_mb[li].split()[col]
+#             print(f"{cell_text:<7}", end="")
+#         print ()
+
+def topfive():
+    ps_output=subprocess.run(
+        ["ps", "-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
         capture_output=True,
         text=True,
         check=True
     )
-    high_mem_processes=get_high_memory_processes.stdout.splitlines()
-    to_mb=get_high_memory_processes.stdout.splitlines()
-    for li in range (0, 5):
-        for col in range (0,5):
-            if col==3:
-                if li>0:
-                    print(int(int(to_mb[li].split()[col])*0.001024), end=" ")
-                    continue                
-            print(to_mb[li].split()[col], end=" ")
-        print ()
+    rows=ps_output.stdout.splitlines()
+    for nr, r in enumerate(rows[:6]):
+        if nr==0:
+            header=r.split()
+            print(f"{header[0]:<8}{header[1]:>7}{header[2]:>6}{header[3]:>5}  {header[4]:<10}")
+            print("-" * 50)
+        else:
+            columns=r.split()
+            columns[3] = str(int(int(columns[3])/1024))
+            print(f"{columns[0]:<8}{columns[1]:>7}{columns[2]:>6}{columns[3]:>5}  {columns[4]:<10}")
             
-#        print(int(int(to_mb[i].split()[3])*0.001024))
-
-    #for process in range(3):
-    #    print(str(high_mem_processes[process].split()[3]))
-    #    print(to_mb[process])    
-#et_hostname()
-#print_time()
-#print_uptime()
-#print_version()
-#check_disk()
-memory_top()
+get_hostname()
+print_time()
+print_uptime()
+print_version()
+check_disk()
+#memory_top()
+topfive()

@@ -2,6 +2,7 @@ import subprocess
 import glob
 import sys
 import re
+import pathlib
 #release_filepaths = glob.glob("/etc/*release*")
 #for file in release_filepaths:
 #    with open(file) as f:
@@ -126,11 +127,46 @@ def topfive():
             columns=r.split()
             columns[3] = str(int(int(columns[3])/1024))
             print(f"{columns[0]:<8}{columns[1]:>7}{columns[2]:>6}{columns[3]:>5}  {columns[4]:<10}")
+
+def logs():
+#    dir= pathlib.Path('/var/')
+    dir = pathlib.Path('/var/log/')
+    subs=[x for x in dir.iterdir() if dir.is_dir()]
+    files=[f for f in subs if not pathlib.Path(f).is_dir()]
+    #print(*files, sep='\n')
+    for file in files:
+        try:
+            with open(file, "r") as content:
+#                print("READING FILE", file, sep=" | ")
+                line=content.readlines()
+                error_entries=0
+                failed_entries=0
+                warning_entries=0
+                for li in line:
+                    if li.find("error") != -1:
+                        error_entries+=1
+                    if li.find("failed") != -1:
+                        failed_entries=+1
+                    if li.find("warning") != -1:
+                        warning_entries=+1
+                if error_entries>0 or failed_entries>0 or warning_entries>0:
+                    #if error_entries>0:
+                    error_found=f"{error_entries} Errors"
+                    #if failed_entries>0:
+                    failure_found=f"{failed_entries} Failures"
+                    #if warning_entries>0:
+                    warnings_found=f"{warning_entries} Warnings"
+                    print(f"{error_found:>12}, {failure_found:>12}, {warnings_found:>12} {"in"} {file}")
+                
+        except UnicodeDecodeError:
+            next
             
-get_hostname()
-print_time()
-print_uptime()
-print_version()
-check_disk()
-#memory_top()
-topfive()
+    #print (*subs)        
+# get_hostname()
+# print_time()
+# print_uptime()
+# print_version()
+# check_disk()
+# memory_top()
+# topfive()
+logs()

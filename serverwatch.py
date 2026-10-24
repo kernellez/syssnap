@@ -3,12 +3,29 @@ import glob
 import sys
 import re
 import pathlib
+
 #release_filepaths = glob.glob("/etc/*release*")
 #for file in release_filepaths:
 #    with open(file) as f:
 #        print(f.read().strip())
 #result = subprocess.run(["cat", str(os_release_filepath)])
 #print(result)
+
+class DualOutput:
+    def __init__(self, filename):
+        self.terminal = sys.stdout
+        self.log_file = open(filename, "a", encoding="utf-8") # 'a' appends so it won't erase old logs
+
+    def write(self, message):
+        self.terminal.write(message)
+        self.log_file.write(message)
+        self.flush() # Force immediate writing so logs don't lag
+
+    def flush(self):
+        self.terminal.flush()
+        self.log_file.flush()
+
+sys.stdout = DualOutput("script_output.txt")
 
 def get_hostname():
     global hostname
@@ -89,26 +106,26 @@ def check_disk():
         if int(percentage) >= 80:
             print("Low disk on: " + disks[line].split()[0], disks[line].split()[2] + " of " + disks[line].split()[1] + " used", sep=" | ")
 
-# def memory_top():
-#     get_high_memory_processes=subprocess.run(
-#         ["ps","-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
-#         capture_output=True,
-#         text=True,
-#         check=True
-#     )
-#     high_mem_processes=get_high_memory_processes.stdout.splitlines()
-#     to_mb=get_high_memory_processes.stdout.splitlines()
-#     for li in range (0, 5):
-#         for col in range (0,5):
-#             if col==3:
-#                 if li>0:
-#                     cell_text = (str(int(int(to_mb[li].split()[col])*0.001024)) + "MB")
-#                     print(f"{cell_text:<7}", end="")
-#                     continue                
-#             #print(to_mb[li].split()[col], end=" ")
-#             cell_text=to_mb[li].split()[col]
-#             print(f"{cell_text:<7}", end="")
-#         print ()
+def memory_top():
+    get_high_memory_processes=subprocess.run(
+        ["ps","-eo", "uname,pid,%mem,pss,comm", "--sort", "-%mem"],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    high_mem_processes=get_high_memory_processes.stdout.splitlines()
+    to_mb=get_high_memory_processes.stdout.splitlines()
+    for li in range (0, 5):
+        for col in range (0,5):
+            if col==3:
+                if li>0:
+                    cell_text = (str(int(int(to_mb[li].split()[col])*0.001024)) + "MB")
+                    print(f"{cell_text:<7}", end="")
+                    continue                
+            #print(to_mb[li].split()[col], end=" ")
+            cell_text=to_mb[li].split()[col]
+            print(f"{cell_text:<7}", end="")
+        print ()
 
 def topfive():
     ps_output=subprocess.run(
@@ -160,12 +177,20 @@ def logs():
     for key in sorted_dict:
         if errors_list[key]>0 or failures_list[key]>0 or warnings_list[key]>0:
             print(f"{errors_list[key]:<6} Errors {failures_list[key]:>6} Failures {warnings_list[key]:>6} Warnings {str(key):<}")
+    
+
+
+# def save():
+#     with open('/home/dave/shitt.txt', "w") as fi:
+#         #fi.write()
+#         print(get_hostname(), file=fi)
  
-# get_hostname()
-# print_time()
-# print_uptime()
-# print_version()
-# check_disk()
-# memory_top()
-# topfive()
+get_hostname()
+print_time()
+print_uptime()
+print_version()
+check_disk()
+#memory_top()
+topfive()
 logs()
+#save()

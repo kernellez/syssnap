@@ -129,15 +129,15 @@ def topfive():
             print(f"{columns[0]:<8}{columns[1]:>7}{columns[2]:>6}{columns[3]:>5}  {columns[4]:<10}")
 
 def logs():
-#    dir= pathlib.Path('/var/')
     dir = pathlib.Path('/var/log/')
-    subs=[x for x in dir.iterdir() if dir.is_dir()]
+    subs=[x for x in dir.rglob("*")]
     files=[f for f in subs if not pathlib.Path(f).is_dir()]
-    #print(*files, sep='\n')
+    errors_list={}
+    failures_list={}
+    warnings_list={}
     for file in files:
         try:
             with open(file, "r") as content:
-#                print("READING FILE", file, sep=" | ")
                 line=content.readlines()
                 error_entries=0
                 failed_entries=0
@@ -149,19 +149,18 @@ def logs():
                         failed_entries=+1
                     if li.find("warning") != -1:
                         warning_entries=+1
-                if error_entries>0 or failed_entries>0 or warning_entries>0:
-                    #if error_entries>0:
-                    error_found=f"{error_entries} Errors"
-                    #if failed_entries>0:
-                    failure_found=f"{failed_entries} Failures"
-                    #if warning_entries>0:
-                    warnings_found=f"{warning_entries} Warnings"
-                    print(f"{error_found:>12}, {failure_found:>12}, {warnings_found:>12} {"in"} {file}")
-                
+                errors_list[file]=error_entries
+                failures_list[file]=failed_entries
+                warnings_list[file]=warning_entries
         except UnicodeDecodeError:
             next
-            
-    #print (*subs)        
+    sorted_dict = dict(sorted(errors_list.items(), key=lambda item: item[1], reverse=True))
+    print("Log files containing Error/Failures/Warnings in /var/log/")
+    print("-" * 57)
+    for key in sorted_dict:
+        if errors_list[key]>0 or failures_list[key]>0 or warnings_list[key]>0:
+            print(f"{errors_list[key]:<6} Errors {failures_list[key]:>6} Failures {warnings_list[key]:>6} Warnings {str(key):<}")
+ 
 # get_hostname()
 # print_time()
 # print_uptime()

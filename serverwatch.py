@@ -3,6 +3,7 @@ import glob
 import sys
 import re
 import pathlib
+import os
 
 #release_filepaths = glob.glob("/etc/*release*")
 #for file in release_filepaths:
@@ -14,7 +15,7 @@ import pathlib
 class DualOutput:
     def __init__(self, filename):
         self.terminal = sys.stdout
-        self.log_file = open(filename, "a", encoding="utf-8") # 'a' appends so it won't erase old logs
+        self.log_file = open(filename, "a", encoding="utf-8")
 
     def write(self, message):
         self.terminal.write(message)
@@ -25,7 +26,15 @@ class DualOutput:
         self.terminal.flush()
         self.log_file.flush()
 
-sys.stdout = DualOutput("script_output.txt")
+def output_check():
+    timestamp=subprocess.run(["date", "+%Y_%m_%d_%H_%M_%S"], capture_output=True, check=True, text=True)
+    cwd=pathlib.Path(os.getcwd())
+    for file in cwd.iterdir():
+        if file.is_dir() != 1:
+            if file.name=="script_output.txt":
+                sys.stdout = DualOutput('script_output_'+timestamp.stdout.strip())
+            else:
+                sys.stdout = DualOutput("script_output.txt")
 
 def get_hostname():
     global hostname
@@ -84,10 +93,11 @@ def print_uptime():
     )
     system_load_processed=system_load.stdout.strip().split()
     print("Load Average: " + "1 min: " + system_load_processed[7], "5 min: " + system_load_processed[8], "15 min: " + (system_load_processed[9]), sep=" ")
+    print()
 
 def print_version():
     print(sys.version)
-
+    print()
 
 def check_disk():
     df_out=subprocess.run(
@@ -105,6 +115,7 @@ def check_disk():
                 percentage+=char
         if int(percentage) >= 80:
             print("Low disk on: " + disks[line].split()[0], disks[line].split()[2] + " of " + disks[line].split()[1] + " used", sep=" | ")
+    print()
 
 def memory_top():
     get_high_memory_processes=subprocess.run(
@@ -144,6 +155,7 @@ def topfive():
             columns=r.split()
             columns[3] = str(int(int(columns[3])/1024))
             print(f"{columns[0]:<8}{columns[1]:>7}{columns[2]:>6}{columns[3]:>5}  {columns[4]:<10}")
+    print()
 
 def logs():
     dir = pathlib.Path('/var/log/')
@@ -177,7 +189,7 @@ def logs():
     for key in sorted_dict:
         if errors_list[key]>0 or failures_list[key]>0 or warnings_list[key]>0:
             print(f"{errors_list[key]:<6} Errors {failures_list[key]:>6} Failures {warnings_list[key]:>6} Warnings {str(key):<}")
-    
+    print()
 
 
 # def save():
@@ -185,6 +197,7 @@ def logs():
 #         #fi.write()
 #         print(get_hostname(), file=fi)
  
+output_check()
 get_hostname()
 print_time()
 print_uptime()

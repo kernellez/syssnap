@@ -1,17 +1,7 @@
 import subprocess
-import glob
 import sys
-import re
 import pathlib
-import os
 import shutil
-
-#release_filepaths = glob.glob("/etc/*release*")
-#for file in release_filepaths:
-#    with open(file) as f:
-#        print(f.read().strip())
-#result = subprocess.run(["cat", str(os_release_filepath)])
-#print(result)
 
 class DualOutput:
     def __init__(self, filename):
@@ -27,6 +17,10 @@ class DualOutput:
         self.terminal.flush()
         self.log_file.flush()
 
+    def close(self):
+        self.flush()
+        self.log_file.close()
+
 def output_check():
     timestamp=subprocess.run(["date", "+%Y_%m_%d_%H_%M_%S"], capture_output=True, check=True, text=True)
     cwd=pathlib.Path.cwd()
@@ -36,7 +30,6 @@ def output_check():
         sys.stdout = DualOutput('script_output_'+timestamp.stdout.strip()+'.txt')
 
 def get_hostname():
-    hostname=""
     try:
         hostname=subprocess.run(
             ["hostname"],
@@ -44,7 +37,7 @@ def get_hostname():
             text=True,
             check=True)
         print("Hostname:", str(hostname.stdout).strip(), sep=" ")
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, FileNotFoundError) as error:
         print(f"Failed to get hostname: \n {error}")
 
 def print_time():
@@ -55,38 +48,28 @@ def print_time():
         capture_output=True,
         text=True,
         check=True)
-    except subprocess.CalledProcessError as error:
-        print(f"Failed to get current date and time \n {error}")
 
-    try:
         date=subprocess.run(
         ["date", "+%B %d %Y"],
         capture_output=True,
         text=True,
-        check=True
-    )
-    except subprocess.CalledProcessError as error:
-        print(f"Failed to get current date and time \n {error}")
+        check=True)
 
-    try:
         time=subprocess.run(
         ["date", "+%r"],
         capture_output=True,
         text=True,
-        check=True
-    )
-    except subprocess.CalledProcessError as error:
-        print(f"Failed to get current date and time \n {error}")
+        check=True)
 
-    try:
         timezone=subprocess.run(
         ["date", "+%:z"],
         capture_output=True,
         text=True,
-        check=True
-    )
-    except subprocess.CalledProcessError as error:
+        check=True)
+
+    except (subprocess.CalledProcessError, FileNotFoundError) as error:
         print(f"Failed to get current date and time \n {error}")
+        return
 
     print(str(day.stdout).strip()+ ",", str(date.stdout).strip(), str(time.stdout).strip(), "TimeZone:", str(timezone.stdout).strip(), sep=" ")
     
@@ -99,13 +82,19 @@ def print_uptime():
         ["uptime", "-p"],
         capture_output=True,
         text=True,
-        check=True
-    )
-    except subprocess.CalledProcessError as error:
-        print(f"Failed to get current system uptime \n {error}")
+        check=True)
 
-    with open("/proc/loadavg", "r") as procload:
-        system_load_processed=procload.readline().split()
+    except (subprocess.CalledProcessError, FileNotFoundError) as error:
+        print(f"Failed to get current system uptime \n {error}")
+        return
+
+    try:
+        with open("/proc/loadavg", "r") as procload:
+            system_load_processed=procload.readline().split()
+    except OSError as error:
+        print(f"Failed to get system load information \n {error}")
+        return
+    
     print(f"{uptime.stdout.strip()} | Load Average: 1min: {system_load_processed[0]} 5min: {system_load_processed[1]} 15min: {system_load_processed[2]}")
     print()
 
@@ -119,8 +108,7 @@ def check_disk():
             ["df", "-h"],
             capture_output=True,
             text=True,
-            check=True
-        )
+            check=True)
     except:
         print("Error checking disk infromation using df.")
         print()
@@ -177,7 +165,7 @@ def topfive():
             text=True,
             check=True
         )
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, FileNotFoundError) as error:
         print(f"Failed to obtain memory usage inforamtion: \n {error}")
         print()
         return
@@ -197,8 +185,9 @@ def topfive():
     print()
 
 def logs():
-    dir = pathlib.Path('/var/log/')
-    subs=[x for x in dir.rglob("*")]
+    log_dir = pathlib.Path('/var/log/')
+    journal_dir=dir/'journal'
+    subs=[x for x in dir.rglob("*") if journal_dir not in x.parents]
     files=[f for f in subs if not pathlib.Path(f).is_dir()]
         
     errors_list={}
@@ -208,7 +197,7 @@ def logs():
     
     for file in files:
         try:
-            with open(file, "r") as content:
+            with open(file, "r", encoding="utf-8", errors="replace") as content:
                 error_entries=0
                 failed_entries=0
                 warning_entries=0
@@ -235,24 +224,21 @@ def logs():
             permerrorcount+=1
             continue            
 
-        except UnicodeDecodeError as unicode_error:
-            continue
-
-        except:
-            print("An error occured collecting logs data")
+        except Exception as error:
+            print(f"An error occured collecting logs data. \n {error}")
             print()
             return
                     
     try:
         sorted_dict = dict(sorted(errors_list.items(), key=lambda item: item[1], reverse=True))
-        print("Log files containing Error/Failures/Warnings in /var/log/")
+        print("Log files containing Error/Failures/Warnings in /var/log/. (Excluding journal logs!)")
         print("-" * 57)
         for key in sorted_dict:
             if errors_list[key]>0 or failures_list[key]>0 or warnings_list[key]>0:
                 print(f"{errors_list[key]:<6} Errors {failures_list[key]:>6} Failures {warnings_list[key]:>6} Warnings {str(key):<}")
         print()
-    except:
-        print("Error occured processing sorting logs information. (The problem is likely with the script!)")
+    except Exception as error:
+        print(f"Error occured processing sorting logs information. (The problem is likely with the script!) \n {error}")
         print()
         return
 
@@ -284,17 +270,22 @@ def disk_ut():
         print(f"{used_disk:>4.1f} GB   {free_disk:>4.1f} GB   {disk_total:>7.1f} GB    {percent_used:>4}   {mount:<}")
     print()
 
-            
-            
- 
-output_check()
-get_hostname()
-print_time()
-print_uptime()
-print_version()
-##check_disk()
-disk_ut()
-##memory_top()
-topfive()
-logs()
-##save()
+output=None            
+try:
+    output_check()
+    output=sys.stdout
+    get_hostname()
+    print_time()
+    print_uptime()
+    print_version()
+    ##check_disk()
+    disk_ut()
+    ##memory_top()
+    topfive()
+    logs()
+
+finally:
+     if output is not None:
+        output = sys.stdout
+        sys.stdout = output.terminal
+        output.close()

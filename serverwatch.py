@@ -186,8 +186,8 @@ def topfive():
 
 def logs():
     log_dir = pathlib.Path('/var/log/')
-    journal_dir=dir/'journal'
-    subs=[x for x in dir.rglob("*") if journal_dir not in x.parents]
+    journal_dir=log_dir/'journal'
+    subs=[x for x in log_dir.rglob("*") if journal_dir not in x.parents]
     files=[f for f in subs if not pathlib.Path(f).is_dir()]
         
     errors_list={}

@@ -20,7 +20,7 @@ A small Python script that takes a quick health snapshot of a Linux system, prin
 ## Installation
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/syssnap.git
+git clone https://github.com/kernellez/syssnap.git
 cd syssnap
 ```
 

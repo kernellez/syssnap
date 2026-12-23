@@ -13,6 +13,10 @@ The report contains:
 Everything is printed to the terminal and also saved to a text file in the
 current working directory.
 
+Colors are used only when writing to a terminal, and can be turned off by
+setting the NO_COLOR environment variable (https://no-color.org). The saved
+report is always plain text.
+
 Requirements: Linux, Python 3.6+, and the date, hostname, uptime, findmnt and
 ps commands.
 
@@ -21,10 +25,46 @@ Usage:
     sudo python3 syssnap.py    # also reads protected log files
 """
 
+import os
+import re
 import subprocess
 import sys
 import pathlib
 import shutil
+
+# ANSI escape codes
+RESET = "\033[0m"
+BOLD = "\033[1m"
+RED = "\033[31m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+CYAN = "\033[36m"
+
+# Matches any color/style code, used to keep the log file plain
+ANSI_PATTERN = re.compile(r"\033\[[0-9;]*m")
+
+# Color only for interactive terminals, and only if NO_COLOR is unset or empty
+USE_COLOR = (
+    sys.stdout.isatty()
+    and not os.environ.get("NO_COLOR")
+    and os.environ.get("TERM") != "dumb"
+)
+
+
+def color(text, *styles):
+    """Wrap text in the given ANSI styles, if color is enabled."""
+    if not USE_COLOR:
+        return str(text)
+    return "".join(styles) + str(text) + RESET
+
+
+def usage_color(percent):
+    """Pick a color for a disk usage percentage."""
+    if percent >= 90:
+        return RED      # Critical
+    if percent >= 80:
+        return YELLOW   # Warning
+    return GREEN        # Healthy
 
 
 class DualOutput:
@@ -38,7 +78,7 @@ class DualOutput:
     def write(self, message):
         """Write a message to the terminal and to the log file."""
         self.terminal.write(message)
-        self.log_file.write(message)
+        self.log_file.write(ANSI_PATTERN.sub("", message))  # No color codes in the file
         self.flush()  # Force immediate writing so logs don't lag
 
     def flush(self):
@@ -81,9 +121,9 @@ def get_hostname():
             capture_output=True,
             text=True,
             check=True)
-        print("Hostname:", str(hostname.stdout).strip(), sep=" ")
+        print(color("Hostname:", BOLD), str(hostname.stdout).strip(), sep=" ")
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"Failed to get hostname: \n {error}")
+        print(color(f"Failed to get hostname: \n {error}", RED))
 
 
 def print_time():
@@ -118,10 +158,10 @@ def print_time():
             check=True)
 
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"Failed to get current date and time \n {error}")
+        print(color(f"Failed to get current date and time \n {error}", RED))
         return
 
-    print(str(day.stdout).strip() + ",", str(date.stdout).strip(), str(time.stdout).strip(), "TimeZone:", str(timezone.stdout).strip(), sep=" ")
+    print(str(day.stdout).strip() + ",", str(date.stdout).strip(), str(time.stdout).strip(), color("TimeZone:", BOLD), str(timezone.stdout).strip(), sep=" ")
 
 
 def print_uptime():
@@ -134,7 +174,7 @@ def print_uptime():
             check=True)
 
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"Failed to get current system uptime \n {error}")
+        print(color(f"Failed to get current system uptime \n {error}", RED))
         return
 
     # The first three fields are the 1, 5 and 15 minute load averages
@@ -142,7 +182,7 @@ def print_uptime():
         with open("/proc/loadavg", "r") as procload:
             system_load_processed = procload.readline().split()
     except OSError as error:
-        print(f"Failed to get system load information \n {error}")
+        print(color(f"Failed to get system load information \n {error}", RED))
         return
 
     print(f"{uptime.stdout.strip()} | Load Average: 1min: {system_load_processed[0]} 5min: {system_load_processed[1]} 15min: {system_load_processed[2]}")
@@ -171,7 +211,7 @@ def topfive():
             check=True
         )
     except (subprocess.CalledProcessError, FileNotFoundError) as error:
-        print(f"Failed to obtain memory usage information: \n {error}")
+        print(color(f"Failed to obtain memory usage information: \n {error}", RED))
         print()
         return
 
@@ -181,7 +221,7 @@ def topfive():
     for nr, r in enumerate(rows[:6]):
         if nr == 0:
             header = r.split()
-            print(f"{header[0]:<8}{header[1]:>7}{header[2]:>6}{header[3]:>5}  {header[4]:<10}")
+            print(color(f"{header[0]:<8}{header[1]:>7}{header[2]:>6}{header[3]:>5}  {header[4]:<10}", BOLD, CYAN))
             print("-" * 57)
         else:
             columns = r.split()
@@ -231,35 +271,45 @@ def logs():
                 failures_list[file] = failed_entries
                 warnings_list[file] = warning_entries
         except FileNotFoundError:
-            print(f"File {file} not found")
+            print(color(f"File {file} not found", YELLOW))
             continue
         except PermissionError:
             # Show only the first three permission errors
             if permerrorcount < 3:
-                print("Failed to read", file, "Make sure the script is run with sudo privileges", sep=" ")
+                print(color(f"Failed to read {file} Make sure the script is run with sudo privileges", YELLOW))
             if permerrorcount == 3:
-                print(".\n.\n.\n" + "Silencing permission errors to avoid spamming the console!")
+                print(color(".\n.\n.\nSilencing permission errors to avoid spamming the console!", YELLOW))
                 print()
             permerrorcount += 1
             continue
 
         except Exception as error:
-            print(f"An error occurred collecting logs data. \n {error}")
+            print(color(f"An error occurred collecting logs data. \n {error}", RED))
             print()
             return
 
     try:
         # Sort files by error count, highest first
         sorted_dict = dict(sorted(errors_list.items(), key=lambda item: item[1], reverse=True))
-        print("Log files containing Error/Failures/Warnings in /var/log/. (Excluding journal logs!)")
+        print(color("Log files containing Error/Failures/Warnings in /var/log/. (Excluding journal logs!)", BOLD, CYAN))
         print("-" * 57)
         for key in sorted_dict:
             # Only list files with at least one match
             if errors_list[key] > 0 or failures_list[key] > 0 or warnings_list[key] > 0:
-                print(f"{errors_list[key]:<6} Errors {failures_list[key]:>6} Failures {warnings_list[key]:>6} Warnings {str(key):<}")
+                # Pad before coloring so the columns stay aligned
+                errors = f"{errors_list[key]:<6} Errors"
+                failures = f"{failures_list[key]:>6} Failures"
+                warnings = f"{warnings_list[key]:>6} Warnings"
+                if errors_list[key]:
+                    errors = color(errors, RED)
+                if failures_list[key]:
+                    failures = color(failures, RED)
+                if warnings_list[key]:
+                    warnings = color(warnings, YELLOW)
+                print(errors, failures, warnings, key)
         print()
     except Exception as error:
-        print(f"Error occurred while sorting logs information. (The problem is likely with the script!) \n {error}")
+        print(color(f"Error occurred while sorting logs information. (The problem is likely with the script!) \n {error}", RED))
         print()
         return
 
@@ -274,22 +324,22 @@ def disk_ut():
             text=True,
             check=True)
     except (FileNotFoundError, subprocess.CalledProcessError) as error:
-        print(f"Failed to gather mountpoints: {error}")
+        print(color(f"Failed to gather mountpoints: {error}", RED))
         return
 
     if len(mountpoints.stdout.strip()) == 0:
-        print("No mountpoints found!")
+        print(color("No mountpoints found!", YELLOW))
         return
 
     # Table header
-    print(f"{'Used':>7}   {'Free':>7}   {'Total':>10}   {'Used%':>4}   {'Mountpoint':<}")
+    print(color(f"{'Used':>7}   {'Free':>7}   {'Total':>10}   {'Used%':>4}   {'Mountpoint':<}", BOLD, CYAN))
     print("-" * 57)
 
     for mount in mountpoints.stdout.splitlines():
         try:
             diskstat = shutil.disk_usage(mount)
         except OSError as error:
-            print(f"Error processing mountpoint {mount}. \n {error}")
+            print(color(f"Error processing mountpoint {mount}. \n {error}", RED))
             continue
 
         # Convert bytes to GB (1024^3)
@@ -299,11 +349,12 @@ def disk_ut():
 
         # Avoid dividing by zero on empty filesystems
         if disk_total != 0:
-            percent_used = f"{diskstat.used / diskstat.total * 100:.0f}%"
+            percent = diskstat.used / diskstat.total * 100
+            percent_used = color(f"{percent:.0f}%".rjust(4), usage_color(percent))
         else:
-            percent_used = "ERR"
+            percent_used = color(" ERR", RED)
 
-        print(f"{used_disk:>4.1f} GB   {free_disk:>4.1f} GB   {disk_total:>7.1f} GB    {percent_used:>4}   {mount:<}")
+        print(f"{used_disk:>4.1f} GB   {free_disk:>4.1f} GB   {disk_total:>7.1f} GB    {percent_used}   {mount:<}")
     print()
 
 
